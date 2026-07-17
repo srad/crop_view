@@ -1,0 +1,33 @@
+name: crop_view
+description: >-
+  An aspect-locked image cropper for Flutter. The crop window stays fixed while
+  the image pans, zooms and rotates behind it, so the crop is always fully
+  covered. Crops to JPEG (with a quality factor) or PNG. Pure Dart and Flutter —
+  no platform channels, no JavaScript, works on every platform including web.
+version: 0.1.0
+repository: https://github.com/srad/crop_view
+issue_tracker: https://github.com/srad/crop_view/issues
+topics:
+  - image
+  - crop
+  - cropper
+  - editor
+  - widget
+
+environment:
+  sdk: ^3.9.2
+  flutter: '>=3.22.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # JPEG encoding only: dart:ui can decode natively and encode PNG, but it has no
+  # JPEG encoder. Pure Dart, so it works on web too.
+  image: ^4.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Used only in tests, to build Matrix4 transforms for the crop-maths asserts.
+  vector_math: ^2.1.0
