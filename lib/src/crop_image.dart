@@ -14,31 +14,36 @@ const Color kJpegBackground = Color(0xFFFFFFFF);
 /// Decodes [bytes] into a [ui.Image], downscaling so neither side exceeds
 /// [maxDimension].
 ///
-/// The size is read from the encoded header first ([ui.ImageDescriptor]), so a
-/// very large photo is downscaled *during* decode rather than being fully
-/// expanded in memory and shrunk afterwards. Images already within the limit are
-/// decoded at their natural size — never upscaled.
+/// Uses [ui.instantiateImageCodec], the most portable decoder — it works on
+/// every Flutter platform including web, where `ImageDescriptor.encoded` is not
+/// dependable. The natural size is read from a first decode; if it is within the
+/// limit that image is kept (never upscaled), otherwise it is re-decoded
+/// downscaled so a very large photo does not sit in memory at full resolution.
 Future<ui.Image> decodeBoundedImage(
   Uint8List bytes, {
   int maxDimension = 2160,
 }) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-  final descriptor = await ui.ImageDescriptor.encoded(buffer);
-  final longest = math.max(descriptor.width, descriptor.height);
-  ui.Codec codec;
-  try {
-    if (longest > maxDimension) {
-      final scale = maxDimension / longest;
-      codec = await descriptor.instantiateCodec(
-        targetWidth: (descriptor.width * scale).round().clamp(1, maxDimension),
-        targetHeight: (descriptor.height * scale).round().clamp(1, maxDimension),
-      );
-    } else {
-      codec = await descriptor.instantiateCodec();
-    }
-  } finally {
-    descriptor.dispose();
-  }
+  final image = await _decodeFrame(bytes);
+  final longest = math.max(image.width, image.height);
+  if (longest <= maxDimension) return image;
+
+  final scale = maxDimension / longest;
+  final targetWidth = (image.width * scale).round().clamp(1, maxDimension);
+  final targetHeight = (image.height * scale).round().clamp(1, maxDimension);
+  image.dispose();
+  return _decodeFrame(bytes, targetWidth: targetWidth, targetHeight: targetHeight);
+}
+
+Future<ui.Image> _decodeFrame(
+  Uint8List bytes, {
+  int? targetWidth,
+  int? targetHeight,
+}) async {
+  final codec = await ui.instantiateImageCodec(
+    bytes,
+    targetWidth: targetWidth,
+    targetHeight: targetHeight,
+  );
   try {
     final frame = await codec.getNextFrame();
     return frame.image;

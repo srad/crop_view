@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import 'crop_controller.dart';
 import 'crop_geometry.dart';
@@ -130,10 +130,20 @@ class _CropViewState extends State<CropView> {
   @override
   Widget build(BuildContext context) {
     if (_error != null) {
-      return widget.errorBuilder?.call(context) ?? const SizedBox.expand();
+      return ColoredBox(
+        color: widget.backgroundColor,
+        child: widget.errorBuilder?.call(context) ??
+            const Center(
+              child: Icon(Icons.broken_image_outlined, size: 48),
+            ),
+      );
     }
     if (_image == null) {
-      return widget.loadingBuilder?.call(context) ?? const SizedBox.expand();
+      return ColoredBox(
+        color: widget.backgroundColor,
+        child: widget.loadingBuilder?.call(context) ??
+            const Center(child: CircularProgressIndicator()),
+      );
     }
     return ColoredBox(
       color: widget.backgroundColor,
@@ -178,8 +188,13 @@ class _CropViewState extends State<CropView> {
               onInteractionEnd: (_) => widget.controller.syncBoxToImage(),
               child: SizedBox.fromSize(
                 size: viewport,
-                child: CustomPaint(
-                  painter: _ImagePainter(image: image, rect: imageRect),
+                // BoxFit.contain centres and letterboxes the image inside the
+                // viewport-sized box, which is exactly what `containRect`
+                // (`imageRect`) computes for the crop maths.
+                child: RawImage(
+                  image: image,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.medium,
                 ),
               ),
             ),
@@ -270,28 +285,6 @@ class _CropViewState extends State<CropView> {
     CropHandle.left || CropHandle.right => SystemMouseCursors.resizeLeftRight,
     CropHandle.move => SystemMouseCursors.move,
   };
-}
-
-/// Draws the image at its contained rect inside the (viewport-sized) child.
-class _ImagePainter extends CustomPainter {
-  const _ImagePainter({required this.image, required this.rect});
-
-  final ui.Image image;
-  final Rect rect;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawImageRect(
-      image,
-      Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-      rect,
-      Paint()..filterQuality = FilterQuality.medium,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_ImagePainter old) =>
-      old.image != image || old.rect != rect;
 }
 
 /// Dims everything outside the crop box, outlines it and draws thirds guides.
