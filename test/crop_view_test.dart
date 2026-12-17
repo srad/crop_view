@@ -34,6 +34,8 @@ Future<void> _pumpView(
   Size size = const Size(400, 300),
   bool failDecode = false,
   Widget Function(BuildContext)? errorBuilder,
+  EdgeInsets padding = const EdgeInsets.all(16),
+  Future<ui.Image> Function()? image,
 }) async {
   final app = MaterialApp(
     home: Scaffold(
@@ -45,8 +47,10 @@ Future<void> _pumpView(
             imageBytes: Uint8List(0),
             controller: controller,
             errorBuilder: errorBuilder,
-            decoder: (_) =>
-                failDecode ? Future.error('bad') : _solid(w, h),
+            padding: padding,
+            decoder: (_) => failDecode
+                ? Future.error('bad')
+                : (image?.call() ?? _solid(w, h)),
           ),
         ),
       ),
@@ -123,6 +127,69 @@ void main() {
     await tester.pump();
     expect(controller.quarterTurns, 0);
     expect(controller.isTransformed, isFalse);
+  });
+
+  testWidgets('the padding keeps the box and its handles inside the view',
+      (tester) async {
+    final controller = CropController();
+    addTearDown(controller.dispose);
+    // A wide view: the image fills the height, where the handles would be cut.
+    await _pumpView(tester, controller, w: 200, h: 200);
+
+    final view = tester.getRect(find.byType(CropView));
+    final box = controller.cropRect;
+    expect(box.top, 16);
+    expect(box.bottom, view.height - 16);
+    expect(box, controller.imageRectInView);
+
+    // Zoomed in, the image passes the view's edges but the box stays clear.
+    controller.zoomIn();
+    controller.zoomIn();
+    await tester.pump();
+    expect(controller.imageRectInView.top, lessThan(0));
+    expect(controller.cropRect.top, greaterThanOrEqualTo(16));
+    expect(controller.cropRect.bottom, lessThanOrEqualTo(view.height - 16));
+  });
+
+  testWidgets('a full-size crop copies the pixels unchanged', (tester) async {
+    // One-pixel stripes: any resampling or half-pixel shift blends them.
+    Future<ui.Image> stripes() {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      for (var x = 0; x < 100; x++) {
+        canvas.drawRect(
+          Rect.fromLTWH(x.toDouble(), 0, 1, 80),
+          ui.Paint()
+            ..color = x.isEven ? const Color(0xFF000000) : const Color(0xFFFFFFFF),
+        );
+      }
+      return recorder.endRecording().toImage(100, 80);
+    }
+
+    final controller = CropController();
+    addTearDown(controller.dispose);
+    await _pumpView(tester, controller, w: 100, h: 80, image: stripes);
+    // Pull the left edge in by a fraction of an image pixel.
+    controller.dragBox(CropHandle.left, const Offset(13.3, 0));
+    final area = controller.imageCropRect!;
+    expect(area.left, area.left.roundToDouble());
+    expect(area.width, area.width.roundToDouble());
+
+    ui.Image? cropped;
+    await tester.runAsync(
+      () async => cropped = await controller.cropToImage(maxEdge: 1000),
+    );
+    addTearDown(() => cropped?.dispose());
+    expect(cropped!.width, area.width.toInt());
+    expect(cropped!.height, 80);
+    final pixels = await tester.runAsync(
+      () => cropped!.toByteData(format: ui.ImageByteFormat.rawRgba),
+    );
+    for (var x = 0; x < cropped!.width; x++) {
+      final red = pixels!.getUint8(x * 4);
+      final expected = (area.left.toInt() + x).isEven ? 0 : 255;
+      expect(red, expected, reason: 'column $x');
+    }
   });
 
   testWidgets('crop returns null before the image is ready', (tester) async {

@@ -131,22 +131,41 @@ Rect containRect(Size box, Size imageSize) {
   );
 }
 
+/// [rect] with its edges rounded to whole pixels, so a crop copies pixels
+/// instead of resampling them half a pixel off.
+Rect snapToPixels(Rect rect) => Rect.fromLTRB(
+      rect.left.roundToDouble(),
+      rect.top.roundToDouble(),
+      rect.right.roundToDouble(),
+      rect.bottom.roundToDouble(),
+    );
+
 /// Renders [srcRect] of [image] into a new image whose longest side is
 /// [maxEdge], preserving the source rect's aspect ratio.
 ///
 /// The output is never upscaled beyond the cropped region's own resolution, so
-/// cropping a small region of a small image does not fabricate pixels.
+/// cropping a small region of a small image does not fabricate pixels. At full
+/// size the pixels are copied unchanged; a smaller output is filtered with
+/// mipmaps, never with the cubic filter, which softens edges even at 1:1.
 Future<ui.Image> renderCrop({
   required ui.Image image,
   required Rect srcRect,
   required int maxEdge,
   Color? background,
 }) async {
+  final snapped = snapToPixels(srcRect);
+  srcRect = Rect.fromLTWH(
+    snapped.left,
+    snapped.top,
+    math.max(snapped.width, 1),
+    math.max(snapped.height, 1),
+  );
   final longest = math.max(srcRect.width, srcRect.height);
   final scale = math.min(maxEdge / longest, 1.0);
   final width = (srcRect.width * scale).round().clamp(1, maxEdge);
   final height = (srcRect.height * scale).round().clamp(1, maxEdge);
   final dst = Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
+  final copy = width == srcRect.width && height == srcRect.height;
 
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder, dst);
@@ -157,7 +176,8 @@ Future<ui.Image> renderCrop({
     image,
     srcRect,
     dst,
-    ui.Paint()..filterQuality = FilterQuality.high,
+    ui.Paint()
+      ..filterQuality = copy ? FilterQuality.none : FilterQuality.medium,
   );
   final picture = recorder.endRecording();
   try {

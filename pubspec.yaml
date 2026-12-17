@@ -4,7 +4,7 @@ description: >-
   the image pans, zooms and rotates behind it, so the crop is always fully
   covered. Crops to JPEG (with a quality factor) or PNG. Pure Dart and Flutter —
   no platform channels, no JavaScript, works on every platform including web.
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/srad/crop_view
 issue_tracker: https://github.com/srad/crop_view/issues
 topics:

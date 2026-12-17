@@ -60,6 +60,7 @@ class CropController extends ChangeNotifier {
   int _quarterTurns = 0;
   Size _viewport = Size.zero;
   Rect _imageRectInChild = Rect.zero;
+  EdgeInsets _padding = EdgeInsets.zero;
   Rect _cropRect = Rect.zero;
   bool _cropping = false;
 
@@ -84,9 +85,35 @@ class CropController extends ChangeNotifier {
   /// The crop box, in the view's coordinates.
   Rect get cropRect => _cropRect;
 
-  /// The image's on-screen rect — the bounds the crop box is kept inside.
+  /// The image's on-screen rect. It may reach past the view when zoomed.
   Rect get imageRectInView =>
       MatrixUtils.transformRect(transformation.value, _imageRectInChild);
+
+  /// The bounds the crop box is kept inside: the part of the image that is in
+  /// view, at least the view's padding away from its edges.
+  Rect get boxBounds {
+    final image = imageRectInView;
+    final visible = image.intersect(_padding.deflateRect(Offset.zero & _viewport));
+    return visible.isEmpty || visible.width <= 0 || visible.height <= 0
+        ? image
+        : visible;
+  }
+
+  /// What the box covers, in pixels of [displayImage] (the decoded image,
+  /// turned by [quarterTurns]); whole pixels, as [crop] copies them. Null
+  /// until the view is laid out. Lets a host cut the crop from its own copy of
+  /// the image, such as a larger original.
+  Rect? get imageCropRect {
+    final image = _display;
+    if (image == null || _cropRect.isEmpty) return null;
+    final rect = snapToPixels(cropRectFor(
+      transform: transformation.value,
+      window: _cropRect,
+      imageRect: _imageRectInChild,
+      image: image,
+    ));
+    return rect.isEmpty ? null : rect;
+  }
 
   /// Turns the image 90° counter-clockwise.
   Future<void> rotateLeft() => _setRotation(_quarterTurns - 1);
@@ -184,9 +211,18 @@ class CropController extends ChangeNotifier {
   }
 
   /// Reports the laid-out viewport and where the image sits inside it.
-  void updateLayout({required Size viewport, required Rect imageRectInChild}) {
-    final layoutChanged =
-        _viewport != viewport || _imageRectInChild != imageRectInChild;
+  ///
+  /// [padding] is the view's inset that the box keeps clear of (see
+  /// [boxBounds]).
+  void updateLayout({
+    required Size viewport,
+    required Rect imageRectInChild,
+    EdgeInsets padding = EdgeInsets.zero,
+  }) {
+    final layoutChanged = _viewport != viewport ||
+        _imageRectInChild != imageRectInChild ||
+        _padding != padding;
+    _padding = padding;
     // The box still needs deriving after a rotation clears it even when the
     // layout is identical (a square image keeps its rect across a turn), so an
     // empty box always falls through.
@@ -195,7 +231,7 @@ class CropController extends ChangeNotifier {
     _imageRectInChild = imageRectInChild;
     _cropRect = _cropRect.isEmpty
         ? _initialBox()
-        : CropGeometry.clamp(_cropRect, imageRectInView, aspectRatio);
+        : CropGeometry.clamp(_cropRect, boxBounds, aspectRatio);
     notifyListeners();
   }
 
@@ -206,7 +242,7 @@ class CropController extends ChangeNotifier {
       _cropRect,
       handle,
       delta,
-      imageRectInView,
+      boxBounds,
       aspectRatio,
     );
     notifyListeners();
@@ -215,14 +251,13 @@ class CropController extends ChangeNotifier {
   /// Re-clamps the box after the image moved under it (a pan or a fling).
   void syncBoxToImage() {
     if (_cropRect.isEmpty) return;
-    final clamped = CropGeometry.clamp(_cropRect, imageRectInView, aspectRatio);
+    final clamped = CropGeometry.clamp(_cropRect, boxBounds, aspectRatio);
     if (clamped == _cropRect) return;
     _cropRect = clamped;
     notifyListeners();
   }
 
-  Rect _initialBox() =>
-      CropGeometry.initialBox(imageRectInView, aspectRatio);
+  Rect _initialBox() => CropGeometry.initialBox(boxBounds, aspectRatio);
 
   void _disposeImages() {
     if (!identical(_display, _source)) _display?.dispose();
@@ -263,7 +298,7 @@ class CropController extends ChangeNotifier {
       ..translateByDouble(-centre.dx, -centre.dy, 0, 1);
     transformation.value = zoomed.multiplied(current);
     _clampPan();
-    _cropRect = CropGeometry.clamp(_cropRect, imageRectInView, aspectRatio);
+    _cropRect = CropGeometry.clamp(_cropRect, boxBounds, aspectRatio);
     notifyListeners();
   }
 

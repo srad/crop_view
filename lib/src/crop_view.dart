@@ -33,6 +33,7 @@ class CropView extends StatefulWidget {
     this.boxColor = const Color(0xFFFFFFFF),
     this.gridColor = const Color(0x66FFFFFF),
     this.maxDecodedDimension = 2160,
+    this.padding = const EdgeInsets.all(16),
     this.decoder,
     this.loadingBuilder,
     this.errorBuilder,
@@ -68,6 +69,11 @@ class CropView extends StatefulWidget {
   /// Longest side the source is decoded at. Bounds memory for large photos
   /// while staying well above any sensible output size.
   final int maxDecodedDimension;
+
+  /// Space between the view's edges and the image, so the box's border and
+  /// handles are drawn in full when the box reaches the image's edge. The box
+  /// also stays this far inside the view when the image is zoomed.
+  final EdgeInsets padding;
 
   /// Shown while the image decodes.
   final WidgetBuilder? loadingBuilder;
@@ -158,10 +164,11 @@ class _CropViewState extends State<CropView> {
       listenable: widget.controller,
       builder: (context, _) {
         final image = widget.controller.displayImage ?? _image!;
+        final padding = widget.padding;
         final imageRect = containRect(
-          viewport,
+          padding.deflateSize(viewport),
           Size(image.width.toDouble(), image.height.toDouble()),
-        );
+        ).shift(padding.topLeft);
         // Report after the frame: updateLayout notifies, and notifying during a
         // build would rebuild this very builder.
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -169,6 +176,7 @@ class _CropViewState extends State<CropView> {
             widget.controller.updateLayout(
               viewport: viewport,
               imageRectInChild: imageRect,
+              padding: padding,
             );
           }
         });
@@ -189,12 +197,15 @@ class _CropViewState extends State<CropView> {
               child: SizedBox.fromSize(
                 size: viewport,
                 // BoxFit.contain centres and letterboxes the image inside the
-                // viewport-sized box, which is exactly what `containRect`
-                // (`imageRect`) computes for the crop maths.
-                child: RawImage(
-                  image: image,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.medium,
+                // padded viewport-sized box, which is exactly what
+                // `containRect` (`imageRect`) computes for the crop maths.
+                child: Padding(
+                  padding: padding,
+                  child: RawImage(
+                    image: image,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.medium,
+                  ),
                 ),
               ),
             ),

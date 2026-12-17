@@ -163,8 +163,8 @@ CropView(
 
 | | |
 |---|---|
-| `CropView` | The crop surface. Props for colours, `maxDecodedDimension`, `loadingBuilder`, `errorBuilder`, `decoder`. |
-| `CropController` | `rotateLeft` · `rotateRight` · `zoomIn` · `zoomOut` · `reset` · `crop` · `cropToImage` · `isReady` · `isTransformed`. |
+| `CropView` | The crop surface. Props for colours, `padding`, `maxDecodedDimension`, `loadingBuilder`, `errorBuilder`, `decoder`. |
+| `CropController` | `rotateLeft` · `rotateRight` · `zoomIn` · `zoomOut` · `reset` · `crop` · `cropToImage` · `imageCropRect` · `isReady` · `isTransformed`. |
 | `CropFormat` | `CropFormat.jpeg(quality: 85)` · `CropFormat.png()`. |
 
 `crop`'s result has its longest side capped at `maxEdge` and is never upscaled past
